@@ -11,7 +11,7 @@ A small Chrome extension that asks "How was today?" once a day. Click a color, a
 1. Download this repo (**Code → Download ZIP**) and unzip it, or clone it. Keep the folder somewhere permanent, because Chrome loads the extension from it.
 2. Open `chrome://extensions` and turn on **Developer mode**.
 3. Click **Load unpacked** and choose the folder that contains `manifest.json`.
-4. Pin Day Tracker from the puzzle-piece menu.
+4. Pin Habit Tracker from the puzzle-piece menu.
 
 ## Use
 
