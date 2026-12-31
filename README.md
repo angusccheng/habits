@@ -23,7 +23,7 @@ A small Chrome extension that asks "How was today?" once a day. Click a color, a
 
 ## Sync to Google Sheets (optional)
 
-Each change is copied to a tab named `Day Tracker 2027` (one tab per year) as a colored grid: months down the side, days 1 to 31 across the top. Your day comes first, and each habit gets its own grid below. Click a square to read its label. Your other tabs are never touched.
+Each change is copied to a tab named `Habit Tracker 2027` (one tab per year) as a colored grid: months down the side, days 1 to 31 across the top. Your day comes first, and each habit gets its own grid below. Click a square to read its label. Your other tabs are never touched.
 
 1. In your Google Sheet, open **Extensions → Apps Script**.
 2. In the extension, open **settings → Sync** and click **Copy script**. Paste it over whatever is in the Apps Script editor, then save.
