@@ -1,5 +1,5 @@
 // The Google Apps Script the user pastes into their spreadsheet. "Copy script" fills in the secret.
-// It only ever writes to tabs named "Day Tracker <year>", and it never deletes anything.
+// It only ever writes to tabs named "Habit Tracker <year>", and it never deletes anything.
 
 export const sheetScript = (token) => `const TOKEN = '${token}'; // Keep this private.
 
@@ -30,25 +30,20 @@ const EMPTY = '#e8eaed';
 
 function writeYear(year, columns) {
   const book = SpreadsheetApp.getActiveSpreadsheet();
-  const name = 'Day Tracker ' + year;
-  let sheet = book.getSheetByName(name);
-  if (sheet && sheet.getRange(1, 1).getValue() === 'Date') {
-    sheet.setName(freeName(book, name + ' (list)')); // made by an earlier version of this script
-    sheet = null;
-  }
-  if (!sheet) sheet = createYear(book, name);
+  const name = 'Habit Tracker ' + year;
+  const sheet = book.getSheetByName(name) || createYear(book, name);
 
   // A note on each title holds its id, so renaming a habit keeps its block.
   const rowOf = {};
   let next = 1;
   sheet.getRange(1, 1, sheet.getMaxRows(), 1).getNotes().forEach(function (row, i) {
-    if (row[0].indexOf('day-tracker:') !== 0) return;
+    if (row[0].indexOf('habit-tracker:') !== 0) return;
     rowOf[row[0]] = i + 1;
     next = i + 1 + BLOCK_ROWS;
   });
 
   columns.forEach(function (column) {
-    const note = 'day-tracker:' + column.id;
+    const note = 'habit-tracker:' + column.id;
     if (!rowOf[note]) {
       createBlock(sheet, year, next, note);
       rowOf[note] = next;
@@ -68,12 +63,6 @@ function writeYear(year, columns) {
     // The label is there but matches the square's color. Click a square to read it.
     range.setValues(values).setBackgrounds(colors).setFontColors(colors);
   });
-}
-
-function freeName(book, name) {
-  let free = name;
-  for (let n = 2; book.getSheetByName(free); n++) free = name + ' ' + n;
-  return free;
 }
 
 function createYear(book, name) {

@@ -360,7 +360,7 @@ async function syncPane(body) {
     describe(last);
     const now = h('button', { class: 'strong', onClick: async () => { await run(now); describe(await read('syncStatus')); } }, 'Sync now');
     body.append(
-      h('p', { class: 'note' }, `Your ratings go to a "Day Tracker ${today.slice(0, 4)}" tab in your Google Sheet a moment after each change.`),
+      h('p', { class: 'note' }, `Your ratings go to a "Habit Tracker ${today.slice(0, 4)}" tab in your Google Sheet a moment after each change.`),
       h('div', { class: 'row' }, h('span', {}, 'Google Sheets'), now,
         h('button', { onClick: async () => { await chrome.storage.local.set({ sync: { ...sync, url: '' } }); await chrome.storage.local.remove('syncStatus'); showSettings('Sync'); } }, 'Disconnect')),
       status);
@@ -405,7 +405,7 @@ function morePane(body) {
     onChange: async () => {
       const next = file.files[0] && core.parseBackup(await file.files[0].text());
       file.value = '';
-      if (!next) { status.textContent = 'That isn’t a Day Tracker backup.'; status.classList.add('bad'); return; }
+      if (!next) { status.textContent = 'That isn’t a Habit Tracker backup.'; status.classList.add('bad'); return; }
       status.classList.remove('bad');
       const count = Object.keys(next.days).length;
       restore.replaceChildren(h('span', {}, `Replace everything here with this backup (${count} ${count === 1 ? 'day' : 'days'})?`),
@@ -414,7 +414,7 @@ function morePane(body) {
     },
   });
   const download = () => {
-    const link = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })), download: `day-tracker-${today}.json` });
+    const link = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })), download: `habit-tracker-${today}.json` });
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   };

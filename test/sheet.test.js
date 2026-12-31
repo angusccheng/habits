@@ -38,7 +38,7 @@ function setup() {
   });
   vm.runInContext(sheetScript('secret'), context);
   const send = (data, token = 'secret') => JSON.parse(context.doPost({ postData: { contents: JSON.stringify(core.sheetPayload(data, token)) } }));
-  return { sheets, send, tab: (n = 'Day Tracker 2027') => sheets.find((s) => s.name === n) };
+  return { sheets, send, tab: (n = 'Habit Tracker 2027') => sheets.find((s) => s.name === n) };
 }
 
 function sample() {
@@ -81,16 +81,6 @@ test('renames in place, adds new habits below, and never erases history', () => 
   assert.equal(tab().at(5, 32).v, 'Good');
   assert.equal(tab().at(20, 32).v, 'Missed');
   assert.equal(tab().at(31, 1).v, 'Read');
-});
-
-test('keeps a tab made by the earlier list version', () => {
-  const { sheets, send, tab } = setup();
-  const old = new Sheet('Day Tracker 2027');
-  old.at(1, 1).v = 'Date';
-  sheets.push(old);
-  assert.deepEqual(send(sample()), { ok: true });
-  assert.equal(old.name, 'Day Tracker 2027 (list)');
-  assert.equal(tab().at(1, 1).v, 'Day');
 });
 
 test('refuses the wrong key', () => {

@@ -1,14 +1,14 @@
 {
   "manifest_version": 3,
-  "name": "Day Tracker",
-  "version": "1.1.0",
+  "name": "Habit Tracker",
+  "version": "1.2.1",
   "description": "Rate your day in one click and watch the year fill in.",
   "minimum_chrome_version": "116",
   "permissions": ["storage", "alarms", "notifications"],
   "host_permissions": ["https://script.google.com/*", "https://script.googleusercontent.com/*"],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Day Tracker"
+    "default_title": "Habit Tracker"
   },
   "background": {
     "service_worker": "background.js",
