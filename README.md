@@ -1,4 +1,4 @@
-# Day Tracker
+# Habit Tracker
 
 A small Chrome extension that asks "How was today?" once a day. Click a color, and the year fills in like a GitHub contribution graph.
 
