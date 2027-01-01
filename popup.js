@@ -37,7 +37,7 @@ function icon(size, ...shapes) {
 }
 const path = (d) => ['path', { d }];
 const check = (size = 18) => icon(size, path(size === 18 ? 'M4 9.5L7.5 13L14 5.5' : 'M2.5 7.5L5.5 10.5L11.5 4'));
-const plus = () => icon(12, path('M6 1.5V10.5M1.5 6H10.5'));
+const plus = () => icon(18, path('M9 4V14M4 9H14'));
 const settingsButton = () => h('button', { class: 'icon', title: 'Settings', 'aria-label': 'Settings', onClick: () => { habitsBefore = data.habits.length; showSettings(); } },
   icon(18, path('M2 5.5H8M13 5.5H16M2 12.5H5M10 12.5H16'), ['circle', { cx: 10.5, cy: 5.5, r: 2.3 }], ['circle', { cx: 7.5, cy: 12.5, r: 2.3 }]));
 
@@ -408,7 +408,7 @@ function habitsPane(body) {
   });
   const row = h('div', { class: 'row new', hidden: true }, input,
     h('button', { title: 'Add', 'aria-label': 'Add', onMousedown: (e) => e.preventDefault(), onClick: () => { add(); showInput(false); } }, check()));
-  const more = h('button', { class: 'swatch add', title: 'Add a habit', 'aria-label': 'Add a habit', onClick: () => showInput(true) }, plus());
+  const more = h('button', { class: 'swatch add habit-add', title: 'Add a habit', 'aria-label': 'Add a habit', onClick: () => showInput(true) }, plus());
   function showInput(on) {
     if (row.hidden !== on) return;
     row.hidden = !on;
