@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Habit Tracker",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Rate your day in one click and watch the year fill in.",
   "minimum_chrome_version": "116",
   "permissions": ["storage", "alarms", "notifications"],

@@ -106,6 +106,30 @@ function answers(key, changed) {
   };
 }
 
+// ---------- motion ----------
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const GLIDE = 'cubic-bezier(.4, 0, .15, 1)'; // same curve as --glide in popup.css
+const removeAfter = (animation, el) => animation.finished.then(() => el.remove(), () => el.remove());
+
+// Changes screens: the old one fades out, the new one fades in, and the popup eases to its new size.
+function showScreen(section, fill) {
+  const from = app.getBoundingClientRect();
+  const old = [...app.children];
+  for (const a of app.getAnimations()) a.cancel();
+  for (const el of old) {
+    el.inert = true;
+    el.classList.add('leaving');
+  }
+  app.append(section);
+  fill();
+  if (!old.length || calm.matches) return old.forEach((el) => el.remove());
+  const to = section.getBoundingClientRect();
+  const size = (box) => ({ width: box.width + 'px', height: box.height + 'px' });
+  app.animate([size(from), size(to)], { duration: 460, easing: GLIDE });
+  for (const el of old) removeAfter(el.animate({ opacity: 0 }, { duration: 220, easing: 'ease-in-out', fill: 'forwards' }), el);
+  section.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 400, delay: 110, easing: GLIDE, fill: 'backwards' });
+}
+
 // ---------- check-in ----------
 function showAsk(date) {
   let leaving = false;
@@ -114,7 +138,7 @@ function showAsk(date) {
     update();
     if (core.isComplete(data, date) && !leaving) {
       leaving = true;
-      setTimeout(showGrid, 240); // long enough to see the pick land
+      setTimeout(showGrid, 320); // long enough to see the pick land
     }
   });
   function update() {
@@ -122,22 +146,26 @@ function showAsk(date) {
     footer.textContent = core.getDay(data, date) ? 'Skip the rest' : 'Later';
     footer.style.visibility = core.isComplete(data, date) ? 'hidden' : '';
   }
-  app.replaceChildren(h('section', { class: 'form' },
+  showScreen(h('section', { class: 'form' },
     h('div', { class: 'form-head' },
       h('div', {}, h('h1', {}, date === today ? 'How was today?' : 'How was yesterday?'), h('div', { class: 'date' }, core.longDate(date))),
       settingsButton()),
-    part.els, footer));
-  update();
+    part.els, footer), update);
 }
 
 // ---------- grid ----------
 let tab = 'day';
+let arrived = false; // squares only pop in one by one the first time
+const yearOf = (key) => Number(key.slice(0, 4));
+const MIN_YEAR = 1970;
+const MAX_YEAR = 2099;
 
-function showGrid(year = Number(today.slice(0, 4))) {
-  if (typeof year !== 'number') year = Number(today.slice(0, 4));
+function showGrid() {
+  let year = yearOf(today);
   if (tab !== 'day' && !data.habits.some((x) => x.id === tab)) tab = 'day';
   const cells = new Map();
   let open = null;
+  let shown = today; // the day in the side panel, kept while it slides away
 
   const colorOf = (key) => {
     const kind = tab === 'day' ? 'day' : 'habit';
@@ -160,44 +188,98 @@ function showGrid(year = Number(today.slice(0, 4))) {
     [{ id: 'day', name: 'Day' }, ...data.habits].map((x) => h('button', {
       class: 'name', 'data-id': x.id, 'aria-pressed': String(x.id === tab),
       onClick: () => {
+        const before = new Map([...names.children].map((b) => [b, b.getBoundingClientRect().left]));
         tab = x.id;
         for (const b of names.children) b.setAttribute('aria-pressed', String(b.dataset.id === tab));
         names.scrollLeft = 0;
         paint();
+        if (calm.matches) return;
+        for (const [b, left] of before) { // the chosen name glides to the front
+          const moved = left - b.getBoundingClientRect().left;
+          if (moved) b.animate([{ transform: `translateX(${moved}px)` }, { transform: 'none' }], { duration: 420, easing: GLIDE });
+        }
       },
     }, x.name)));
 
-  // Only shown once there is more than one year to look at.
-  const years = core.yearsWithData(data, Number(today.slice(0, 4)));
-  const yearButton = years.length > 1
-    ? h('button', { class: 'year-button', title: 'Switch year', onClick: () => showGrid(years[(years.indexOf(year) + years.length - 1) % years.length]) }, String(year))
-    : null;
+  // The year is a small text box: click it, type a year, and the grid follows on the fourth digit.
+  const yearBox = h('input', {
+    class: 'year-box', type: 'text', inputmode: 'numeric', maxlength: 4, title: 'Type a year', 'aria-label': 'Year',
+    onFocus: () => yearBox.select(),
+    onMouseup: (e) => e.preventDefault(), // keep the whole year selected after a click
+    onBlur: () => { yearBox.value = year; },
+    onInput: () => {
+      yearBox.value = yearBox.value.replace(/\D/g, '');
+      if (yearBox.value.length === 4) goToYear(Number(yearBox.value));
+    },
+    onKeydown: (e) => {
+      const step = { ArrowUp: 1, ArrowDown: -1 }[e.key];
+      if (step) goToYear(year + step);
+      else if (e.key === 'Escape') { yearBox.value = year; yearBox.blur(); }
+      else if (e.key === 'Enter') yearBox.blur();
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+    },
+  });
+  function goToYear(next) {
+    if (next < MIN_YEAR || next > MAX_YEAR) {
+      yearBox.value = year;
+      if (!calm.matches) yearBox.animate({ transform: ['none', 'translateX(-4px)', 'translateX(4px)', 'none'] }, { duration: 260, easing: 'ease-in-out' });
+    } else if (next !== year) {
+      openDay(null);
+      drawYear(next);
+    }
+    yearBox.select();
+  }
 
-  const bands = core.yearBands(year).map((band) => h('div', { class: 'band' },
-    h('div', { class: 'months' }, band.months.map((m) => h('span', { style: { gridColumn: m.column } }, m.name))),
-    h('div', { class: 'weekdays', style: { gridColumn: 1 } }, core.WEEKDAYS.map((d) => h('span', {}, d))),
-    h('div', { class: 'cells' }, band.days.map((key, i) => {
-      const cell = h('button', { class: 'cell', disabled: key > today, tabindex: -1, onClick: () => openDay(open === key ? null : key) });
-      cell.style.setProperty('--d', Math.floor((i + band.lead) / 7) * 9 + 'ms');
-      if (i === 0) cell.style.gridRowStart = band.lead + 1;
-      cells.set(key, cell);
-      return cell;
-    }))));
+  const bands = h('div', { class: 'bands' });
+  function drawYear(next) {
+    const old = [...bands.children];
+    year = next;
+    yearBox.value = year;
+    cells.clear();
+    const fresh = h('div', { class: arrived ? 'bands-year' : 'bands-year arriving' }, core.yearBands(year).map((band) => h('div', { class: 'band' },
+      h('div', { class: 'months' }, band.months.map((m) => h('span', { style: { gridColumn: m.column } }, m.name))),
+      h('div', { class: 'weekdays', style: { gridColumn: 1 } }, core.WEEKDAYS.map((d) => h('span', {}, d))),
+      h('div', { class: 'cells' }, band.days.map((key, i) => {
+        const cell = h('button', { class: 'cell', disabled: key > today, tabindex: -1, onClick: () => openDay(open === key ? null : key) });
+        cell.style.setProperty('--d', Math.floor((i + band.lead) / 7) * 14 + 'ms');
+        if (i === 0) cell.style.gridRowStart = band.lead + 1;
+        cells.set(key, cell);
+        return cell;
+      })))));
+    arrived = true;
+    bands.append(fresh);
+    setTabStop(cells.has(today) ? today : [...cells.keys()].at(-1));
+    paint();
+    if (!old.length) return;
+    if (calm.matches) return old.forEach((el) => el.remove());
+    for (const el of old) {
+      el.inert = true;
+      removeAfter(el.animate({ opacity: 0 }, { duration: 300, easing: 'ease-in-out', fill: 'forwards' }), el);
+    }
+    fresh.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 380, easing: 'ease-in-out' });
+  }
 
   const title = h('h1', { 'aria-live': 'polite' });
-  const arrow = (label, d, step) => h('button', { class: 'icon', title: label, 'aria-label': label, onClick: () => openDay(core.addDays(open, step)) }, icon(14, path(d)));
+  const arrow = (label, d, step) => h('button', { class: 'icon', title: label, 'aria-label': label, onClick: () => openDay(core.addDays(shown, step)) }, icon(14, path(d)));
   const prev = arrow('Previous day', 'M9 2L4 7L9 12', -1);
   const next = arrow('Next day', 'M5 2L10 7L5 12', 1);
-  const part = answers(() => open, () => { part.update(); paint(); });
-  const side = h('aside', { class: 'day-side', hidden: true }, h('div', { class: 'day-head' }, title, h('div', {}, prev, next)), part.els);
+  const part = answers(() => shown, () => { part.update(); paint(); });
+  const side = h('aside', { class: 'day-side', inert: true }, h('div', { class: 'day-body' }, h('div', { class: 'day-head' }, title, h('div', {}, prev, next)), part.els));
 
   function openDay(key) {
+    const wasOpen = !!open;
     open = key;
-    side.hidden = !key;
+    side.inert = !key;
+    root.classList.toggle('opened', !!key);
     if (key) {
+      shown = key;
+      if (yearOf(key) !== year) drawYear(yearOf(key)); // the arrows can cross into another year
       title.textContent = core.shortDate(key);
-      prev.disabled = !cells.has(core.addDays(key, -1));
-      next.disabled = key >= today || !cells.has(core.addDays(key, 1));
+      if (wasOpen && !calm.matches) title.animate([{ opacity: .25 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
+      prev.disabled = key <= `${MIN_YEAR}-01-01`;
+      next.disabled = key >= today;
       setTabStop(key);
       part.forget();
       part.update();
@@ -228,18 +310,15 @@ function showGrid(year = Number(today.slice(0, 4))) {
     cells.get(to).focus();
   }
 
-  const root = h('section', { class: 'year', onKeydown: onKeyDown, onClick: (e) => { if (open && !e.target.closest('button, .day-side')) openDay(null); } },
-    h('div', { class: 'grid-side' }, h('div', { class: 'grid-head' }, names, yearButton, settingsButton()), bands), side);
-  app.replaceChildren(root);
-  setTabStop(cells.has(today) ? today : [...cells.keys()].at(-1));
-  paint();
+  const root = h('section', { class: 'year', onKeydown: onKeyDown, onClick: (e) => { if (open && !e.target.closest('button, input, .day-side')) openDay(null); } },
+    h('div', { class: 'grid-side' }, h('div', { class: 'grid-head' }, names, yearBox, settingsButton()), bands), side);
+  showScreen(root, () => drawYear(year));
 }
 
 // ---------- settings ----------
 let pane = 'Habits';
 const PANES = { Habits: habitsPane, Colors: colorsPane, Sync: syncPane, More: morePane };
 
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let settings = null; // the open settings screen: { tabs, thumb, stage }
 
 function showSettings() {
@@ -247,11 +326,10 @@ function showSettings() {
   const tabs = h('div', { class: 'tabs' }, thumb, Object.keys(PANES).map((p) => h('button', { 'data-pane': p, onClick: () => { if (p !== pane) openPane(p); } }, p)));
   const stage = h('div', { class: 'stage' });
   settings = { tabs, thumb, stage };
-  app.replaceChildren(h('section', { class: 'form settings' },
+  showScreen(h('section', { class: 'form settings' },
     h('div', { class: 'form-head' }, h('h1', {}, 'Edit'), tabs,
       h('button', { class: 'icon done', title: 'Done', 'aria-label': 'Done', onClick: closeSettings }, icon(18, path('M4 9.5L7.5 13L14 5.5')))),
-    stage));
-  openPane(pane);
+    stage), () => openPane(pane));
 }
 
 // Slides the highlight to the tab while the old and new content cross over in the same direction.
@@ -278,13 +356,13 @@ async function openPane(name) {
   const old = [...stage.children];
   stage.append(body);
   if (first || calm.matches) return old.forEach((el) => el.remove());
-  const shift = (x) => ({ opacity: 0, transform: `translateX(${x * 28}px)` });
+  const shift = (x) => ({ opacity: 0, transform: `translateX(${x * 32}px)` });
   const still = { opacity: 1, transform: 'none' };
   for (const el of old) {
     el.inert = true;
-    el.animate([still, shift(-direction)], { duration: 180, easing: 'ease-out', fill: 'forwards' }).finished.then(() => el.remove(), () => el.remove());
+    removeAfter(el.animate([still, shift(-direction)], { duration: 260, easing: 'ease-in-out', fill: 'forwards' }), el);
   }
-  body.animate([shift(direction), still], { duration: 320, easing: 'cubic-bezier(.22, .8, .2, 1)' });
+  body.animate([shift(direction), still], { duration: 440, easing: GLIDE });
 }
 
 // Redraws a tab after its content changes, if it's still the one on screen.

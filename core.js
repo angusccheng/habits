@@ -74,12 +74,6 @@ export function setHabit(data, key, habitId, id) {
 }
 export const isComplete = (data, key) => !!getDay(data, key) && data.habits.every((h) => getHabit(data, key, h.id));
 
-export function yearsWithData(data, currentYear) {
-  const years = new Set(Object.keys(data.days).map((k) => Number(k.slice(0, 4))));
-  years.add(currentYear);
-  return [...years].sort((a, b) => a - b);
-}
-
 // Which day to ask about when the popup opens. Before noon, a missed yesterday comes first.
 export function askTarget(data, now) {
   const today = toKey(now);
