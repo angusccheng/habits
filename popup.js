@@ -66,12 +66,14 @@ function choices({ kind, name, value, pick, withLabel }) {
     if (!withLabel) return;
     const id = peek ?? value();
     const button = [...row.children].find((b) => b.dataset.id === id);
-    const appearing = !label.textContent;
-    label.textContent = button ? core.findOption(data, kind, id).label : '';
-    if (!button || !row.clientWidth) return;
+    const appearing = label.style.opacity !== '1';
+    label.style.opacity = button ? 1 : 0;
+    if (!button) return;
+    label.textContent = core.findOption(data, kind, id).label;
+    if (!row.clientWidth) return;
     const middle = button.offsetLeft - row.offsetLeft + button.offsetWidth / 2;
     const left = Math.min(Math.max(middle - label.offsetWidth / 2, 0), row.clientWidth - label.offsetWidth);
-    if (appearing) label.style.transition = 'none'; // appear in place, then slide between colors
+    if (appearing) label.style.transition = 'opacity .28s ease'; // fade in where it is, then slide between colors
     label.style.transform = `translateX(${left}px)`;
     if (appearing) { label.offsetWidth; label.style.transition = ''; }
   }
@@ -123,6 +125,18 @@ function answers(key, changed) {
 // ---------- motion ----------
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const GLIDE = 'cubic-bezier(.4, 0, .15, 1)'; // same curve as --glide in popup.css
+// Plays a short animation, or returns null when the user prefers less motion.
+const ease = (el, frames, duration = 300) => (calm.matches ? null : el.animate(frames, { duration, easing: GLIDE }));
+// Fades old text out and new text in.
+function swapText(el, text) {
+  if (el.dataset.text === text) return;
+  const had = el.textContent;
+  el.dataset.text = text;
+  const show = () => { el.textContent = el.dataset.text; ease(el, { opacity: [0, 1] }, 240); };
+  const leaving = had ? ease(el, { opacity: [1, 0] }, 130) : null;
+  if (leaving) leaving.finished.then(show, show);
+  else show();
+}
 const removeAfter = (animation, el) => animation.finished.then(() => el.remove(), () => el.remove());
 
 // Changes screens: the old one fades out, the new one fades in, and the popup eases to its new size.
@@ -157,8 +171,9 @@ function showAsk(date) {
   });
   function update() {
     part.update();
-    footer.textContent = core.getDay(data, date) ? 'Skip the rest' : 'Later';
-    footer.style.visibility = core.isComplete(data, date) ? 'hidden' : '';
+    const complete = core.isComplete(data, date);
+    footer.inert = complete; // fades out once there is nothing left to skip
+    if (!complete) swapText(footer, core.getDay(data, date) ? 'Skip the rest' : 'Later');
   }
   showScreen(h('section', { class: 'form ask' },
     h('div', { class: 'form-head' },
@@ -378,8 +393,13 @@ async function openPane(name) {
   if (ready) await ready;
   if (pane !== name || settings?.stage !== stage) return; // another tab was clicked meanwhile
   const old = [...stage.children];
+  const section = stage.parentElement;
+  const before = section.offsetHeight;
+  for (const el of old) Object.assign(el.style, { position: 'absolute', inset: '0 0 auto', height: el.offsetHeight + 'px' });
   stage.append(body);
   if (first || calm.matches) return old.forEach((el) => el.remove());
+  const after = section.offsetHeight;
+  if (after !== before) ease(section, { height: [before + 'px', after + 'px'], minHeight: [before + 'px', after + 'px'] }, 440);
   const shift = (x) => ({ opacity: 0, transform: `translateX(${x * 32}px)` });
   const still = { opacity: 1, transform: 'none' };
   for (const el of old) {
@@ -406,45 +426,87 @@ function habitsPane(body) {
   const input = h('input', {
     type: 'text', placeholder: 'Name', maxlength: 24, 'aria-label': 'New habit name',
     onKeydown: (e) => {
-      if (e.key === 'Enter') { if (input.value.trim()) add(); else showInput(false); }
+      if (e.key === 'Enter') { if (!add()) showInput(false); }
       if (e.key === 'Escape') { e.preventDefault(); input.value = ''; showInput(false); }
     },
-    onBlur: () => { add(); showInput(false); },
+    onBlur: () => showInput(false, add()),
   });
   const row = h('div', { class: 'row new', hidden: true }, input,
-    h('button', { title: 'Add', 'aria-label': 'Add', onMousedown: (e) => e.preventDefault(), onClick: () => { add(); showInput(false); } }, check()));
+    h('button', { title: 'Add', 'aria-label': 'Add', onMousedown: (e) => e.preventDefault(), onClick: () => showInput(false, add()) }, check()));
   const empty = h('p', { class: 'note' }, 'No habits yet.');
-  function showInput(on) {
-    if (row.hidden !== on) return;
-    row.hidden = !on;
-    empty.hidden = on || data.habits.length > 0;
-    if (!on) return;
-    input.focus();
-    row.scrollIntoView({ block: 'nearest' });
-    if (!calm.matches) row.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 280, easing: GLIDE });
+  let typing = false;
+  function showEmpty() {
+    const show = !typing && !data.habits.length;
+    if (show && empty.hidden) ease(empty, { opacity: [0, 1] });
+    empty.hidden = !show;
+  }
+  function growBox() {
+    const reveal = () => row.scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' });
+    const growing = ease(row, { opacity: [0, 1], height: ['0px', '48px'], minHeight: ['0px', '48px'], marginTop: ['-8px', '0px'] }, 340);
+    if (growing) growing.finished.then(reveal, () => {});
+    else reveal();
+  }
+  function showInput(on, added = false) {
+    if (typing === on) return;
+    typing = on;
+    for (const a of row.getAnimations()) a.cancel();
+    if (on) {
+      empty.hidden = true;
+      row.hidden = false;
+      input.focus();
+      growBox();
+      return;
+    }
+    const finish = () => { if (!typing) { row.hidden = true; showEmpty(); } };
+    // A saved name turns into a habit in the same spot, so only an unused box needs to fade.
+    const leaving = added ? null : ease(row, { opacity: [1, 0], height: ['48px', '0px'], minHeight: ['48px', '0px'], marginTop: ['0px', '-8px'] }, 320);
+    if (leaving) leaving.finished.then(finish, () => {});
+    else finish();
   }
   startHabit = () => showInput(true);
   const list = h('div', { style: { display: 'contents' } });
   function add() {
     const name = input.value.trim();
-    if (!name) return;
+    if (!name) return false;
     data.habits.push({ id: newId(), name });
     input.value = '';
     save();
     draw();
-    row.scrollIntoView({ block: 'nearest' });
+    // The new habit settles in where the box was, and the box moves down a spot.
+    const made = list.lastElementChild;
+    ease(made, { backgroundColor: ['transparent', getComputedStyle(made).backgroundColor], boxShadow: ['0 0 0 2px #f3f5f7', '0 0 0 2px transparent'] }, 420);
+    ease(made.lastElementChild, { opacity: [0, 1] }, 420);
+    growBox();
+    return true;
   }
   // A name left in the box when Done is pressed still counts.
   finishPane = () => { if (input.isConnected) add(); };
-  function draw(confirming = null) {
-    empty.hidden = !row.hidden || data.habits.length > 0;
-    list.replaceChildren(...data.habits.map((habit) => habit.id === confirming
-      ? h('div', { class: 'row' }, h('span', {}, `Delete ${habit.name} and its history?`),
-        h('button', { onClick: () => draw() }, 'Keep'),
-        h('button', { class: 'danger', onClick: () => { core.deleteHabit(data, habit.id); save(); draw(); } }, 'Delete'))
-      : h('div', { class: 'row' },
-        renameInput(habit),
-        h('button', { 'aria-label': 'Delete ' + habit.name, onClick: () => draw(habit.id) }, 'Delete'))));
+  function draw() {
+    showEmpty();
+    list.replaceChildren(...data.habits.map(habitRow));
+  }
+  function habitRow(habit) {
+    const el = h('div', { class: 'row' });
+    const fill = (...children) => {
+      el.replaceChildren(...children);
+      for (const child of children) if (el.isConnected) ease(child, { opacity: [0, 1] }, 280);
+    };
+    const normal = () => fill(renameInput(habit), h('button', { 'aria-label': 'Delete ' + habit.name, onClick: confirm }, 'Delete'));
+    const confirm = () => fill(h('span', {}, `Delete ${habit.name} and its history?`),
+      h('button', { onClick: normal }, 'Keep'), h('button', { class: 'danger', onClick: remove }, 'Delete'));
+    const remove = () => {
+      core.deleteHabit(data, habit.id);
+      save();
+      el.inert = true;
+      el.style.overflow = 'hidden';
+      const done = () => { el.remove(); showEmpty(); };
+      const height = el.offsetHeight + 'px'; // the rows below glide up to close the gap
+      const closing = ease(el, { height: [height, '0px'], minHeight: [height, '0px'], marginBottom: ['0px', '-8px'], opacity: [1, 0] }, 380);
+      if (closing) closing.finished.then(done, done);
+      else done();
+    };
+    normal();
+    return el;
   }
   function renameInput(habit) {
     const box = h('input', { type: 'text', maxlength: 24, 'aria-label': 'Rename ' + habit.name, onInput: () => { if (box.value.trim()) { habit.name = box.value.trim(); save(); } }, onBlur: () => { box.value = habit.name; } });
@@ -458,42 +520,90 @@ function habitsPane(body) {
 function colorsPane(body) {
   let kind = 'day';
   let id = core.activeOptions(data, 'day').at(-1).id;
+  const select = (k, next) => { kind = k; id = next; draw(); };
 
-  function draw() {
-    const option = core.findOption(data, kind, id);
-    const group = (k, caption) => h('div', {}, h('div', { class: 'caption' }, caption), h('div', { class: 'swatches' },
-      core.activeOptions(data, k).map((o) => h('button', {
-        class: 'swatch', color: o.color, title: o.label, 'aria-label': o.label, 'aria-pressed': String(k === kind && o.id === id),
-        onClick: () => { kind = k; id = o.id; draw(); },
-      })),
-      core.activeOptions(data, k).length < core.LIMITS[k].max ? h('button', {
-        class: 'swatch add', title: 'Add', 'aria-label': 'Add to ' + caption,
-        onClick: () => { const o = core.addOption(data, k, k === kind ? id : null, newId()); kind = k; id = o.id; save(); draw(); body.querySelector('input').select(); },
-      }, plus()) : null));
-
-    const setColor = (color) => { option.color = color; save(); };
-    const label = h('input', { type: 'text', maxlength: 10, 'aria-label': 'Label', onInput: () => { option.label = label.value.trim() || 'New'; save(); } });
-    label.value = option.label;
-    const any = h('input', { type: 'color', 'aria-label': 'Pick any color', onInput: () => { setColor(any.value); body.querySelector('.swatch[aria-pressed=true]').style.setProperty('--c', any.value); }, onChange: () => draw() });
-    any.value = option.color;
-
-    body.replaceChildren(group('day', 'Your day'), group('habit', 'Habit answers'),
-      h('div', { class: 'row new' }, label,
-        core.activeOptions(data, kind).length > core.LIMITS[kind].min ? h('button', {
-          onClick: () => {
-            const list = core.activeOptions(data, kind);
-            const at = list.findIndex((o) => o.id === id);
-            core.removeOption(data, kind, id);
-            id = core.activeOptions(data, kind)[Math.max(0, at - 1)].id;
-            save();
-            draw();
-          },
-        }, 'Remove') : null,
-        h('button', { title: 'Back to the original colors and labels', onClick: () => { core.resetScale(data); kind = 'day'; id = '5'; save(); draw(); } }, 'Reset')),
-      h('div', { class: 'dots' },
-        core.PALETTE.map(([name, color]) => h('button', { class: 'dot', color, title: name, 'aria-label': name, 'aria-pressed': String(option.color === color), onClick: () => { setColor(color); draw(); } })),
-        h('label', { class: 'dot any', title: 'Pick any color' }, plus(), any)));
+  // One row of categories. Squares are kept and moved, so changes can ease instead of jumping.
+  function group(k, caption) {
+    const squares = new Map();
+    const more = h('button', {
+      class: 'swatch add', title: 'Add', 'aria-label': 'Add to ' + caption,
+      onClick: () => {
+        const option = core.addOption(data, k, k === kind ? id : null, newId());
+        if (!option) return;
+        save();
+        select(k, option.id);
+        label.select();
+      },
+    }, plus());
+    const box = h('div', { class: 'swatches' }, more);
+    let drawn = false;
+    function update() {
+      const active = core.activeOptions(data, k);
+      for (const [key, square] of squares) {
+        if (active.some((o) => o.id === key)) continue;
+        squares.delete(key);
+        square.inert = true;
+        square.dataset.leaving = '';
+        const closing = ease(square, { flexGrow: [1, 0], marginRight: ['0px', '-10px'], opacity: [1, 0] }, 380);
+        if (closing) removeAfter(closing, square);
+        else square.remove();
+      }
+      let at = box.firstElementChild;
+      const skipLeaving = () => { while ('leaving' in at.dataset) at = at.nextElementSibling; };
+      for (const o of active) {
+        skipLeaving();
+        let square = squares.get(o.id);
+        if (!square) {
+          square = h('button', { class: 'swatch', onClick: () => select(k, o.id) });
+          squares.set(o.id, square);
+          box.insertBefore(square, at);
+          if (drawn) ease(square, { flexGrow: [0, 1], marginRight: ['-10px', '0px'], opacity: [0, 1] }, 380);
+        } else if (square === at) at = at.nextElementSibling;
+        else box.insertBefore(square, at);
+        square.style.setProperty('--c', o.color);
+        square.title = o.label;
+        square.setAttribute('aria-label', o.label);
+        square.setAttribute('aria-pressed', String(k === kind && o.id === id));
+      }
+      more.inert = active.length >= core.LIMITS[k].max;
+      drawn = true;
+    }
+    return { el: h('div', {}, h('div', { class: 'caption' }, caption), box), update };
   }
+  const groups = [group('day', 'Your day'), group('habit', 'Habit answers')];
+
+  const current = () => core.findOption(data, kind, id);
+  const label = h('input', { type: 'text', maxlength: 10, 'aria-label': 'Label', onInput: () => { current().label = label.value.trim() || 'New'; save(); groups.forEach((g) => g.update()); } });
+  const removeButton = h('button', {
+    class: 'fades',
+    onClick: () => {
+      const at = core.activeOptions(data, kind).findIndex((o) => o.id === id);
+      if (!core.removeOption(data, kind, id)) return;
+      save();
+      select(kind, core.activeOptions(data, kind)[Math.max(0, at - 1)].id);
+    },
+  }, 'Remove');
+  const resetButton = h('button', { title: 'Back to the original colors and labels', onClick: () => { core.resetScale(data); save(); shown = ''; select('day', '5'); } }, 'Reset');
+
+  const setColor = (color) => { current().color = color; save(); draw(); };
+  const dots = core.PALETTE.map(([name, color]) => h('button', { class: 'dot', color, title: name, 'aria-label': name, onClick: () => setColor(color) }));
+  const any = h('input', { type: 'color', 'aria-label': 'Pick any color', onInput: () => setColor(any.value) });
+
+  let shown = '';
+  function draw() {
+    groups.forEach((g) => g.update());
+    const option = current();
+    if (shown !== kind + id) { // a different category: bring its label in
+      if (shown && label.value !== option.label) ease(label, { opacity: [0, 1] }, 280);
+      shown = kind + id;
+      label.value = option.label;
+    }
+    any.value = option.color;
+    removeButton.inert = core.activeOptions(data, kind).length <= core.LIMITS[kind].min;
+    dots.forEach((dot, i) => dot.setAttribute('aria-pressed', String(core.PALETTE[i][1] === option.color)));
+  }
+  body.append(groups[0].el, groups[1].el, h('div', { class: 'row new' }, label, removeButton, resetButton),
+    h('div', { class: 'dots' }, dots, h('label', { class: 'dot any', title: 'Pick any color' }, plus(), any)));
   draw();
 }
 
@@ -504,7 +614,7 @@ async function syncPane(body) {
     await chrome.storage.local.set({ sync });
   }
   const status = h('p', { class: 'note', role: 'status' });
-  const say = (text, bad = false) => { status.textContent = text; status.classList.toggle('bad', bad); };
+  const say = (text, bad = false) => { swapText(status, text); status.classList.toggle('bad', bad); };
 
   async function run(button) {
     button.disabled = true;
@@ -531,7 +641,7 @@ async function syncPane(body) {
     return;
   }
 
-  const copy = h('button', { class: 'strong', onClick: async () => { await navigator.clipboard.writeText(sheetScript(sync.token)); copy.textContent = 'Copied'; } }, 'Copy script');
+  const copy = h('button', { class: 'strong', onClick: async () => { await navigator.clipboard.writeText(sheetScript(sync.token)); swapText(copy, 'Copied'); } }, 'Copy script');
   const url = h('input', { type: 'text', placeholder: 'Paste the web app URL', 'aria-label': 'Web app URL', spellcheck: 'false' });
   const connect = h('button', {
     class: 'strong',
@@ -569,12 +679,13 @@ function morePane(body) {
     onChange: async () => {
       const next = file.files[0] && core.parseBackup(await file.files[0].text());
       file.value = '';
-      if (!next) { status.textContent = 'That isn’t a Habit Tracker backup.'; status.classList.add('bad'); return; }
-      status.classList.remove('bad');
+      if (!next) { swapText(status, 'That isn’t a Habit Tracker backup.'); status.classList.add('bad'); return; }
+      swapText(status, '');
       const count = Object.keys(next.days).length;
       restore.replaceChildren(h('span', {}, `Replace everything here with this backup (${count} ${count === 1 ? 'day' : 'days'})?`),
         h('button', { onClick: () => refreshPane('More') }, 'Cancel'),
         h('button', { class: 'danger', onClick: async () => { data = next; await save(); refreshPane('More'); } }, 'Replace'));
+      for (const child of restore.children) ease(child, { opacity: [0, 1] }, 280);
     },
   });
   const download = () => {
