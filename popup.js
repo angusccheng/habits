@@ -239,21 +239,62 @@ function showGrid(year = Number(today.slice(0, 4))) {
 let pane = 'Habits';
 const PANES = { Habits: habitsPane, Colors: colorsPane, Sync: syncPane, More: morePane };
 
-function showSettings(name = pane) {
-  pane = name;
-  const body = h('div', { class: 'pane' });
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+let settings = null; // the open settings screen: { tabs, thumb, stage }
+
+function showSettings() {
+  const thumb = h('span', { class: 'thumb' });
+  const tabs = h('div', { class: 'tabs' }, thumb, Object.keys(PANES).map((p) => h('button', { 'data-pane': p, onClick: () => { if (p !== pane) openPane(p); } }, p)));
+  const stage = h('div', { class: 'stage' });
+  settings = { tabs, thumb, stage };
   app.replaceChildren(h('section', { class: 'form settings' },
-    h('div', { class: 'form-head' }, h('h1', {}, 'Edit'),
-      h('div', { class: 'tabs' }, Object.keys(PANES).map((p) => h('button', { 'aria-pressed': String(p === pane), onClick: () => showSettings(p) }, p)))),
-    body,
-    h('button', { class: 'primary', onClick: closeSettings }, 'Done')));
-  PANES[pane](body);
+    h('div', { class: 'form-head' }, h('h1', {}, 'Edit'), tabs,
+      h('button', { class: 'icon done', title: 'Done', 'aria-label': 'Done', onClick: closeSettings }, icon(18, path('M4 9.5L7.5 13L14 5.5')))),
+    stage));
+  openPane(pane);
 }
+
+// Slides the highlight to the tab while the old and new content cross over in the same direction.
+async function openPane(name) {
+  const { tabs, thumb, stage } = settings;
+  const order = Object.keys(PANES);
+  const direction = Math.sign(order.indexOf(name) - order.indexOf(pane));
+  const first = !stage.firstChild;
+  pane = name;
+  for (const b of tabs.querySelectorAll('button')) {
+    const on = b.dataset.pane === name;
+    b.setAttribute('aria-pressed', String(on));
+    if (!on) continue;
+    if (first) thumb.style.transition = 'none';
+    thumb.style.width = b.offsetWidth + 'px';
+    thumb.style.transform = `translateX(${b.offsetLeft}px)`;
+    if (first) { thumb.offsetWidth; thumb.style.transition = ''; }
+  }
+
+  const body = h('div', { class: 'pane' });
+  const ready = PANES[name](body);
+  if (ready) await ready;
+  if (pane !== name || settings?.stage !== stage) return; // another tab was clicked meanwhile
+  const old = [...stage.children];
+  stage.append(body);
+  if (first || calm.matches) return old.forEach((el) => el.remove());
+  const shift = (x) => ({ opacity: 0, transform: `translateX(${x * 28}px)` });
+  const still = { opacity: 1, transform: 'none' };
+  for (const el of old) {
+    el.inert = true;
+    el.animate([still, shift(-direction)], { duration: 180, easing: 'ease-out', fill: 'forwards' }).finished.then(() => el.remove(), () => el.remove());
+  }
+  body.animate([shift(direction), still], { duration: 320, easing: 'cubic-bezier(.22, .8, .2, 1)' });
+}
+
+// Redraws a tab after its content changes, if it's still the one on screen.
+const refreshPane = (name) => { if (settings && pane === name) openPane(name); };
 
 let finishPane = () => {};
 let habitsBefore = 0;
 function closeSettings() {
   finishPane();
+  settings = null;
   // A habit added after today was rated still needs today's answer.
   start(!!core.getDay(data, core.toKey(new Date())) && data.habits.length > habitsBefore);
 }
@@ -362,7 +403,7 @@ async function syncPane(body) {
     body.append(
       h('p', { class: 'note' }, `Your ratings go to a "Habit Tracker ${today.slice(0, 4)}" tab in your Google Sheet a moment after each change.`),
       h('div', { class: 'row' }, h('span', {}, 'Google Sheets'), now,
-        h('button', { onClick: async () => { await chrome.storage.local.set({ sync: { ...sync, url: '' } }); await chrome.storage.local.remove('syncStatus'); showSettings('Sync'); } }, 'Disconnect')),
+        h('button', { onClick: async () => { await chrome.storage.local.set({ sync: { ...sync, url: '' } }); await chrome.storage.local.remove('syncStatus'); refreshPane('Sync'); } }, 'Disconnect')),
       status);
     return;
   }
@@ -376,7 +417,7 @@ async function syncPane(body) {
       if (!core.isScriptUrl(value)) return say('That should start with https://script.google.com and end in /exec.', true);
       await chrome.storage.local.set({ sync: { ...sync, url: value } });
       const result = await run(connect);
-      if (result.ok) return showSettings('Sync');
+      if (result.ok) return refreshPane('Sync');
       await chrome.storage.local.set({ sync: { ...sync, url: '' } });
       await chrome.storage.local.remove('syncStatus');
       say(result.error + '.', true);
@@ -409,8 +450,8 @@ function morePane(body) {
       status.classList.remove('bad');
       const count = Object.keys(next.days).length;
       restore.replaceChildren(h('span', {}, `Replace everything here with this backup (${count} ${count === 1 ? 'day' : 'days'})?`),
-        h('button', { onClick: () => showSettings('More') }, 'Cancel'),
-        h('button', { class: 'danger', onClick: async () => { data = next; await save(); showSettings('More'); } }, 'Replace'));
+        h('button', { onClick: () => refreshPane('More') }, 'Cancel'),
+        h('button', { class: 'danger', onClick: async () => { data = next; await save(); refreshPane('More'); } }, 'Replace'));
     },
   });
   const download = () => {

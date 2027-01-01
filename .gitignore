@@ -1,0 +1,5 @@
+.DS_Store
+node_modules/
+*.zip
+# Backups hold your personal ratings. Never commit them.
+habit-tracker-*.json
