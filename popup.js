@@ -36,9 +36,23 @@ function icon(size, ...shapes) {
   return svg;
 }
 const path = (d) => ['path', { d }];
+const check = (size = 18) => icon(size, path(size === 18 ? 'M4 9.5L7.5 13L14 5.5' : 'M2.5 7.5L5.5 10.5L11.5 4'));
 const plus = () => icon(12, path('M6 1.5V10.5M1.5 6H10.5'));
 const settingsButton = () => h('button', { class: 'icon', title: 'Settings', 'aria-label': 'Settings', onClick: () => { habitsBefore = data.habits.length; showSettings(); } },
   icon(18, path('M2 5.5H8M13 5.5H16M2 12.5H5M10 12.5H16'), ['circle', { cx: 10.5, cy: 5.5, r: 2.3 }], ['circle', { cx: 7.5, cy: 12.5, r: 2.3 }]));
+
+// Fades whichever edge of a scrolling list has more behind it.
+function fadeEdges(el, axis = 'y') {
+  const update = () => {
+    const [at, view, all] = axis === 'y' ? [el.scrollTop, el.clientHeight, el.scrollHeight] : [el.scrollLeft, el.clientWidth, el.scrollWidth];
+    el.style.setProperty('--before', at > 1 ? '28px' : '0px');
+    el.style.setProperty('--after', at + view < all - 1 ? '28px' : '0px');
+  };
+  el.classList.add('fade-' + axis);
+  el.addEventListener('scroll', update, { passive: true });
+  new ResizeObserver(update).observe(el);
+  return el;
+}
 
 // A row of color buttons. The optional label sits under the chosen or hovered color.
 function choices({ kind, name, value, pick, withLabel }) {
@@ -100,7 +114,7 @@ function answers(key, changed) {
     return h('div', { class: 'habit' }, h('span', { title: habit.name }, habit.name), part.el);
   });
   return {
-    els: [parts[0].el, rows.length ? h('div', { class: 'habits' }, rows) : null],
+    els: [parts[0].el, rows.length ? fadeEdges(h('div', { class: 'habits' }, rows)) : null],
     update: () => parts.forEach((p) => p.update()),
     forget: () => parts.forEach((p) => p.forget()),
   };
@@ -146,7 +160,7 @@ function showAsk(date) {
     footer.textContent = core.getDay(data, date) ? 'Skip the rest' : 'Later';
     footer.style.visibility = core.isComplete(data, date) ? 'hidden' : '';
   }
-  showScreen(h('section', { class: 'form' },
+  showScreen(h('section', { class: 'form ask' },
     h('div', { class: 'form-head' },
       h('div', {}, h('h1', {}, date === today ? 'How was today?' : 'How was yesterday?'), h('div', { class: 'date' }, core.longDate(date))),
       settingsButton()),
@@ -184,7 +198,10 @@ function showGrid() {
     }
   }
 
-  const names = h('div', { class: 'names', role: 'group', 'aria-label': 'What to show' },
+  const names = h('div', {
+    class: 'names', role: 'group', 'aria-label': 'What to show',
+    onWheel: (e) => { if (!e.deltaX) names.scrollLeft += e.deltaY; }, // a plain mouse wheel works too
+  },
     [{ id: 'day', name: 'Day' }, ...data.habits].map((x) => h('button', {
       class: 'name', 'data-id': x.id, 'aria-pressed': String(x.id === tab),
       onClick: () => {
@@ -200,6 +217,8 @@ function showGrid() {
         }
       },
     }, x.name)));
+
+  fadeEdges(names, 'x');
 
   // The year is a small text box: click it, type a year, and the grid follows on the fourth digit.
   const yearBox = h('input', {
@@ -266,7 +285,7 @@ function showGrid() {
   const prev = arrow('Previous day', 'M9 2L4 7L9 12', -1);
   const next = arrow('Next day', 'M5 2L10 7L5 12', 1);
   const part = answers(() => shown, () => { part.update(); paint(); });
-  const side = h('aside', { class: 'day-side', inert: true }, h('div', { class: 'day-body' }, h('div', { class: 'day-head' }, title, h('div', {}, prev, next)), part.els));
+  const side = h('aside', { class: 'day-side', inert: true }, h('div', { class: 'day-body' }, h('div', { class: 'day-head' }, title, h('div', {}, prev, next, h('button', { class: 'icon', title: 'Done', 'aria-label': 'Done', onClick: () => openDay(null) }, check()))), part.els));
 
   function openDay(key) {
     const wasOpen = !!open;
@@ -328,7 +347,7 @@ function showSettings() {
   settings = { tabs, thumb, stage };
   showScreen(h('section', { class: 'form settings' },
     h('div', { class: 'form-head' }, h('h1', {}, 'Edit'), tabs,
-      h('button', { class: 'icon done', title: 'Done', 'aria-label': 'Done', onClick: closeSettings }, icon(18, path('M4 9.5L7.5 13L14 5.5')))),
+      h('button', { class: 'icon done', title: 'Done', 'aria-label': 'Done', onClick: closeSettings }, check())),
     stage), () => openPane(pane));
 }
 
@@ -379,7 +398,25 @@ function closeSettings() {
 
 function habitsPane(body) {
   body.classList.add('list');
-  const input = h('input', { type: 'text', placeholder: 'Add a habit', maxlength: 24, 'aria-label': 'New habit name', onKeydown: (e) => { if (e.key === 'Enter') add(); } });
+  const input = h('input', {
+    type: 'text', placeholder: 'Name', maxlength: 24, 'aria-label': 'New habit name',
+    onKeydown: (e) => {
+      if (e.key === 'Enter') { if (input.value.trim()) add(); else showInput(false); }
+      if (e.key === 'Escape') { e.preventDefault(); input.value = ''; showInput(false); }
+    },
+    onBlur: () => { add(); showInput(false); },
+  });
+  const row = h('div', { class: 'row new', hidden: true }, input,
+    h('button', { title: 'Add', 'aria-label': 'Add', onMousedown: (e) => e.preventDefault(), onClick: () => { add(); showInput(false); } }, check()));
+  const more = h('button', { class: 'swatch add', title: 'Add a habit', 'aria-label': 'Add a habit', onClick: () => showInput(true) }, plus());
+  function showInput(on) {
+    if (row.hidden !== on) return;
+    row.hidden = !on;
+    more.hidden = on;
+    if (on) input.focus();
+    if (!calm.matches) (on ? row : more).animate([{ opacity: 0, transform: on ? 'translateY(-6px)' : 'none' }, { opacity: 1, transform: 'none' }], { duration: 280, easing: GLIDE });
+    (on ? row : more).scrollIntoView({ block: 'nearest' });
+  }
   const list = h('div', { style: { display: 'contents' } });
   function add() {
     const name = input.value.trim();
@@ -388,7 +425,7 @@ function habitsPane(body) {
     input.value = '';
     save();
     draw();
-    input.focus();
+    row.scrollIntoView({ block: 'nearest' });
   }
   // A name left in the box when Done is pressed still counts.
   finishPane = () => { if (input.isConnected) add(); };
@@ -407,7 +444,7 @@ function habitsPane(body) {
     return box;
   }
   draw();
-  body.append(list, h('div', { class: 'row new' }, input, h('button', { class: 'strong', onClick: add }, 'Add')));
+  body.append(list, row, more);
 }
 
 function colorsPane(body) {

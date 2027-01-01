@@ -16,6 +16,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { margin: 0; background: var(--bg); }
 body { color: var(--text); font: 14px/18px Geist, system-ui, sans-serif; width: max-content; user-select: none; }
 button, input { font: inherit; color: inherit; }
@@ -40,6 +41,10 @@ h1 { margin: 0; font-weight: 600; letter-spacing: -.03em; }
 .quiet { height: 32px; color: var(--muted); font-weight: 500; transition: color .2s; }
 .quiet:hover { color: var(--text); }
 
+/* Long lists scroll, and fade where there is more */
+.fade-y { -webkit-mask: linear-gradient(transparent, #000 var(--before), #000 calc(100% - var(--after)), transparent); }
+.fade-x { -webkit-mask: linear-gradient(90deg, transparent, #000 var(--before), #000 calc(100% - var(--after)), transparent); }
+
 /* Color choices */
 .choices { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
 .choice { height: 62px; border-radius: 16px; background: var(--c); transition: opacity .32s ease, transform .28s var(--ease), background-color .35s; }
@@ -47,14 +52,16 @@ h1 { margin: 0; font-weight: 600; letter-spacing: -.03em; }
 .choice:hover { opacity: 1 !important; transform: scale(1.06); }
 .label-row { position: relative; height: 18px; margin-top: 8px; }
 .label { position: absolute; left: 0; white-space: nowrap; font-size: 13px; font-weight: 500; color: var(--soft); transition: transform .34s var(--glide); }
-.habits { display: flex; flex-direction: column; gap: 12px; }
-.habit { display: flex; align-items: center; gap: 12px; }
+.habits { min-height: 0; margin: -4px -8px; padding: 4px 8px; display: flex; flex-direction: column; gap: 12px; overflow: hidden auto; scrollbar-width: none; }
+.ask { max-height: 590px; }
+.ask > :not(.habits) { flex: none; }
+.habit { flex: none; display: flex; align-items: center; gap: 12px; }
 .habit > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 500; }
 .habit .choices { grid-auto-columns: 36px; gap: 8px; }
 .habit .choice { height: 36px; border-radius: 11px; }
 
 /* Grid */
-.year { display: flex; width: max-content; min-height: 384px; }
+.year { display: flex; width: max-content; height: 384px; }
 .grid-side { padding: 22px 28px 26px; display: flex; flex-direction: column; gap: 22px; }
 .grid-head { height: 28px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .names { flex: 1; width: 0; height: 28px; display: flex; align-items: center; gap: 16px; overflow: auto hidden; scrollbar-width: none; }
@@ -82,14 +89,15 @@ h1 { margin: 0; font-weight: 600; letter-spacing: -.03em; }
 @keyframes arrive { from { opacity: 0; transform: scale(.5); } }
 
 /* The day that slides out */
-/* The 8px overlap leaves room for outlines and hover growth on the left edge. */
-.day-side { width: 0; overflow: hidden; visibility: hidden; transition: width .46s var(--glide), margin .46s var(--glide), visibility .46s; }
-.opened .day-side { width: 258px; margin-left: -8px; visibility: visible; }
-.day-body { width: 258px; padding: 22px 28px 20px 8px; display: flex; flex-direction: column; gap: 22px; opacity: 0; transform: translateX(-16px); transition: opacity .24s ease, transform .46s var(--glide); }
+/* 535px for the widest year plus 263px here stays inside Chrome's 800px limit. */
+.day-side { width: 0; overflow: hidden; visibility: hidden; transition: width .46s var(--glide), visibility .46s; }
+.opened .day-side { width: 263px; visibility: visible; }
+.day-body { width: 263px; height: 100%; padding: 22px 24px 20px; border-left: 1px solid #2a2f36; display: flex; flex-direction: column; gap: 22px; opacity: 0; transform: translateX(-16px); transition: opacity .24s ease, transform .46s var(--glide); }
+.day-body > :not(.habits) { flex: none; }
 .opened .day-body { opacity: 1; transform: none; transition: opacity .36s ease .12s, transform .46s var(--glide); }
 .day-head { height: 28px; display: flex; align-items: center; justify-content: space-between; }
 .day-head h1 { font-size: 16px; }
-.day-head div { display: flex; gap: 4px; margin-right: -8px; }
+.day-head div { display: flex; gap: 2px; margin-right: -6px; }
 .day-side .choices { gap: 7px; }
 .day-side .choice { height: 36px; border-radius: 10px; }
 .day-side .habit { gap: 10px; }
@@ -108,7 +116,7 @@ h1 { margin: 0; font-weight: 600; letter-spacing: -.03em; }
 .tabs button:hover { color: var(--text); }
 .tabs [aria-pressed=true] { color: var(--text); }
 .stage { flex: 1; min-height: 0; margin: 0 -24px; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); overflow: hidden; }
-.pane { grid-area: 1 / 1; min-height: 0; overflow-y: auto; padding: 4px 24px; display: flex; flex-direction: column; gap: 14px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.pane { grid-area: 1 / 1; scroll-padding: 8px; min-height: 0; overflow-y: auto; padding: 4px 24px; display: flex; flex-direction: column; gap: 14px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .pane.list { gap: 8px; }
 .row { flex: none; min-height: 48px; padding: 0 6px 0 16px; border-radius: 14px; background: var(--raised); display: flex; align-items: center; gap: 6px; }
 .row.new { background: transparent; border: 1px solid var(--line); }
