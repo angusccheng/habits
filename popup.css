@@ -111,7 +111,9 @@ h1 { margin: 0; font-weight: 600; letter-spacing: -.03em; }
 .settings h1 { line-height: 40px; }
 .tabs { position: relative; display: flex; padding: 3px; border-radius: 12px; background: var(--raised); }
 .thumb { position: absolute; top: 3px; left: 0; height: 34px; border-radius: 9px; background: var(--line); transition: transform .44s var(--glide), width .44s var(--glide); }
-.done { width: 32px; height: 32px; margin-right: -7px; }
+.head-actions { display: flex; margin-right: -7px; }
+.head-actions .icon { width: 30px; height: 32px; }
+.head-actions .icon[inert] { opacity: 0; }
 .tabs button { position: relative; height: 34px; padding: 0 13px; border-radius: 9px; color: var(--soft); font-size: 13px; font-weight: 600; transition: color .2s; }
 .tabs button:hover { color: var(--text); }
 .tabs [aria-pressed=true] { color: var(--text); }
@@ -125,6 +127,7 @@ h1 { margin: 0; font-weight: 600; letter-spacing: -.03em; }
 .row input:focus-visible { outline: none; }
 .row:has(input[type=text]:focus-visible) { box-shadow: 0 0 0 2px var(--text); }
 .row button { height: 36px; padding: 0 12px; border-radius: 10px; color: var(--soft); font-weight: 500; }
+.row button svg { display: block; }
 .row button:hover { color: var(--text); }
 .row button.danger { background: #f0625f; color: var(--bg); font-weight: 600; }
 .row button.strong { color: var(--text); font-weight: 600; }
@@ -135,7 +138,6 @@ h1 { margin: 0; font-weight: 600; letter-spacing: -.03em; }
 .swatch[aria-pressed=true], .dot[aria-pressed=true] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text); }
 .swatch.add { flex: none; width: 40px; background: none; color: var(--muted); display: grid; place-items: center; transition: color .2s; }
 .swatch.add:hover { color: var(--text); }
-.habit-add { margin-left: 5px; } /* lines the plus up with the names above it */
 .dots { display: flex; justify-content: space-between; }
 .dot { position: relative; width: 28px; height: 28px; border-radius: 9px; background: var(--c); }
 .dot.any { background: none; color: var(--muted); display: grid; place-items: center; cursor: pointer; transition: color .2s; }

@@ -338,22 +338,25 @@ function showGrid() {
 let pane = 'Habits';
 const PANES = { Habits: habitsPane, Colors: colorsPane, Sync: syncPane, More: morePane };
 
-let settings = null; // the open settings screen: { tabs, thumb, stage }
+let settings = null; // the open settings screen: { tabs, thumb, stage, more }
+let startHabit = () => {}; // opens the name box on the Habits tab
 
 function showSettings() {
   const thumb = h('span', { class: 'thumb' });
   const tabs = h('div', { class: 'tabs' }, thumb, Object.keys(PANES).map((p) => h('button', { 'data-pane': p, onClick: () => { if (p !== pane) openPane(p); } }, p)));
   const stage = h('div', { class: 'stage' });
-  settings = { tabs, thumb, stage };
+  const more = h('button', { class: 'icon', title: 'Add a habit', 'aria-label': 'Add a habit', onClick: () => startHabit() }, plus());
+  settings = { tabs, thumb, stage, more };
   showScreen(h('section', { class: 'form settings' },
     h('div', { class: 'form-head' }, h('h1', {}, 'Edit'), tabs,
-      h('button', { class: 'icon done', title: 'Done', 'aria-label': 'Done', onClick: closeSettings }, check())),
+      h('div', { class: 'head-actions' }, more,
+        h('button', { class: 'icon', title: 'Done', 'aria-label': 'Done', onClick: closeSettings }, check()))),
     stage), () => openPane(pane));
 }
 
 // Slides the highlight to the tab while the old and new content cross over in the same direction.
 async function openPane(name) {
-  const { tabs, thumb, stage } = settings;
+  const { tabs, thumb, stage, more } = settings;
   const order = Object.keys(PANES);
   const direction = Math.sign(order.indexOf(name) - order.indexOf(pane));
   const first = !stage.firstChild;
@@ -367,6 +370,8 @@ async function openPane(name) {
     thumb.style.transform = `translateX(${b.offsetLeft}px)`;
     if (first) { thumb.offsetWidth; thumb.style.transition = ''; }
   }
+
+  more.inert = name !== 'Habits'; // fades out on the other tabs, so nothing shifts
 
   const body = h('div', { class: 'pane' });
   const ready = PANES[name](body);
@@ -408,15 +413,17 @@ function habitsPane(body) {
   });
   const row = h('div', { class: 'row new', hidden: true }, input,
     h('button', { title: 'Add', 'aria-label': 'Add', onMousedown: (e) => e.preventDefault(), onClick: () => { add(); showInput(false); } }, check()));
-  const more = h('button', { class: 'swatch add habit-add', title: 'Add a habit', 'aria-label': 'Add a habit', onClick: () => showInput(true) }, plus());
+  const empty = h('p', { class: 'note' }, 'No habits yet.');
   function showInput(on) {
     if (row.hidden !== on) return;
     row.hidden = !on;
-    more.hidden = on;
-    if (on) input.focus();
-    if (!calm.matches) (on ? row : more).animate([{ opacity: 0, transform: on ? 'translateY(-6px)' : 'none' }, { opacity: 1, transform: 'none' }], { duration: 280, easing: GLIDE });
-    (on ? row : more).scrollIntoView({ block: 'nearest' });
+    empty.hidden = on || data.habits.length > 0;
+    if (!on) return;
+    input.focus();
+    row.scrollIntoView({ block: 'nearest' });
+    if (!calm.matches) row.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 280, easing: GLIDE });
   }
+  startHabit = () => showInput(true);
   const list = h('div', { style: { display: 'contents' } });
   function add() {
     const name = input.value.trim();
@@ -430,6 +437,7 @@ function habitsPane(body) {
   // A name left in the box when Done is pressed still counts.
   finishPane = () => { if (input.isConnected) add(); };
   function draw(confirming = null) {
+    empty.hidden = !row.hidden || data.habits.length > 0;
     list.replaceChildren(...data.habits.map((habit) => habit.id === confirming
       ? h('div', { class: 'row' }, h('span', {}, `Delete ${habit.name} and its history?`),
         h('button', { onClick: () => draw() }, 'Keep'),
@@ -444,7 +452,7 @@ function habitsPane(body) {
     return box;
   }
   draw();
-  body.append(list, row, more);
+  body.append(empty, list, row);
 }
 
 function colorsPane(body) {
